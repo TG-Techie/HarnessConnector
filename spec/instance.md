@@ -1,8 +1,5 @@
 # An instance
 
-An instance is started like any other process, wraps one session, and is gone
-when that session ends.
-
 ## Starting one
 
 ```sh
@@ -10,198 +7,198 @@ cd /work/my-project
 hc-codex run --id build-7 --access access.json --session session.json --listen unix:/run/build-7.sock
 ```
 
-| Argument | Gives |
+| | |
 |---|---|
-| the working directory | the folder the session works in |
-| `--id` | the instance's identity (below) |
-| `--access` | a file holding the [access config](config.md#access-config) |
-| `--session` | a file holding the [session config](config.md#session-config) |
-| `--listen` | where to serve: `unix:PATH`, or `tcp:HOST:PORT`, where port `0` means any free one |
+| working directory | the folder the session works in |
+| `--id` | its identity |
+| `--access`, `--session` | files holding its two configs |
+| `--listen` | where it serves its API: `unix:PATH` or `tcp:HOST:PORT` |
 
-All of these are required, except that a session config with nothing to say may
-be left out. An instance MUST NOT look for config anywhere else.
+It reads its config, listens, and then starts the harness. It ends when the
+session ends, and the session ends when it does. Being idle is not an end.
 
-## Its life
+- Config it cannot use ends it before it listens, with exit code 2 and the
+  reason on stderr.
+- `POST /end`, SIGTERM, and SIGINT end it. It ends the harness and what the
+  harness started, and exits with code 0.
+- If the harness dies, or never comes up, it exits with code 1 and the reason
+  on stderr.
 
-1. **It reads its config.** Config it cannot use ends it here, before it
-   listens, with exit code 2 and the reason on stderr.
-2. **It listens.** The API answers from this moment, so a client can watch the
-   harness start, and answer what it asks while starting.
-3. **It starts the harness.** The state is `starting` until the harness can
-   take a message.
-4. **It serves the session,** for as long as that lasts. An idle session is
-   not a finished one. An instance never ends for want of work.
-5. **It ends when its session ends,** and the session ends when the instance
-   does. It is never used for a second session.
+**Nothing carries over.** The next instance cannot pick up where this one left
+off. That may change in a later version.
 
-While it runs, it prints one line of JSON on stdout at each of these moments,
-so that whoever started it needs no connection to know how it went. Anything
-meant for a person to read goes to stderr.
-
-```ts
-/** One line on stdout. */
-type OutputLine = { id: string; at: Time } & (
-  /** The API answers. Says nothing yet about the harness. */
-  | { is: 'listening'; address: string; spec: string }
-  /** The harness has started and can take a message. */
-  | { is: 'up' }
-  /** The last line. The process exits next. */
-  | { is: 'ended'; exit: Exit }
-)
-
-/** How a session ended. */
-type Exit =
-  /** It was told to: `POST /end`, or a signal. Exit code 0. */
-  | { is: 'asked' }
-  /** The harness ended by itself, without an error. Exit code 0. */
-  | { is: 'finished' }
-  /** The harness died, or never came up. Exit code 1. */
-  | {
-      is: 'failed'
-      during: 'start' | 'session'
-      message: string
-      /** The harness's own exit code, or null if it was ended by a signal or cannot be told. */
-      harnessExitCode: number | null
-      /** The last thing the harness printed, if anything. */
-      lastOutput: string | null
-    }
-```
-
-### Ending
-
-`POST /end`, SIGTERM, and SIGINT all ask an instance to end. It then:
-
-1. ends the harness, and every process the harness started that it can find;
-2. sends the last event, `state.changed` with `ended`, to each client;
-3. removes the files it made for itself;
-4. exits.
-
-An instance that dies without doing this SHOULD take its harness with it. A
-harness left running with no instance is a session nobody can see.
-
-### What does not carry over
-
-An instance cannot pick up where another left off. A conversation ends with
-its instance. This may change in a later version. For now it removes a whole
-class of questions about which instance a conversation belongs to.
+**Any number can run on one machine,** of one connector or several. An instance
+uses no fixed port, path, or name, and does not look for others.
 
 ## Its identity
 
-The id is given by whoever starts the instance, and is unique to it: a new
-instance gets a new id. It is 1 to 128 characters from `A-Z a-z 0-9 . _ -`.
-The instance cannot check that nobody else has it, and does not need to. It
-uses the id in everything it prints and serves, and in the name of every file
-it makes for itself.
+Whoever starts an instance gives it its id, which is unique to it. The
+instance keeps it for life, through a clear and through a config change.
 
-Two other ids are easily mistaken for it:
-
-- **The harness's own id for its conversation** is given in `Session` below. It
-  belongs to the harness. Some harnesses change it when a session is cleared.
-- **The identity of an agent** that lives longer than one instance, or moves
-  from one harness to another, belongs to whoever gives it that identity. An
-  instance never learns of it. [examples/many.md](examples/many.md) shows the
-  two side by side.
+The harness has ids of its own for its conversation, and may change them. They
+are shown, as `harnessId`, and nothing depends on them. An agent that lives
+longer than one instance, or moves between harnesses, has an identity that
+belongs to whoever runs it.
 
 ```ts
-/** `GET /instance`: what stays the same for an instance's whole life. */
+/** `GET /instance`. It does not change while the instance runs. */
 type Instance = {
   id: string
-  /** The version of this spec it speaks. */
+  /** The version of this spec that it speaks. */
   spec: string
   connector: { name: string; version: string }
   harness: Harness
   startedAt: Time
-  /** Absolute. */
   workingDir: string
-  /** What this instance can do. A subset of what `describe` lists. */
-  capabilities: Capabilities
+  /** The optional parts of the API that it has (api.md). */
+  options: Options
 }
 
 type Harness = {
-  /** Lowercase, and the same on every machine: `codex`. */
+  /** `codex` */
   name: string
-  /** For a person to read: `Codex`. */
+  /** `Codex` */
   label: string
-  /** The installed version, as the harness gives it. Null if it is not installed. */
+  /** Null if it is not installed. */
   version: string | null
 }
 ```
 
-## The session it wraps
+## Its config
 
-What was asked for and what is running are separate facts. The config says
-what was asked. `Session` says what is so, and a harness can change that by
-itself, such as by falling back to another model.
+There are two kinds:
+
+- **Access config** is how the harness reaches a model: which provider, as
+  which account. It is enough to ask which models there are and how much usage
+  is left. Each connector has its own form for it.
+- **Session config** is what this one session is to be. Most of it is common to
+  all connectors.
+
+If changing a field could change which models there are, it is access config.
 
 ```ts
-/** `GET /session`: what is in effect now. */
-type Session = {
-  conversation: {
-    /** The instance's own id for it. Changes when the session is cleared. */
-    id: string
-    /** The harness's id for it, if it has one. */
-    harnessId: string | null
-    startedAt: Time
-  }
-  /** The model answering now. Null if the harness does not say. */
-  model: string | null
-  /** Null if the model has none, or the harness does not say. */
-  effort: string | null
-  /** The approval mode that is on. Null if the harness has none. */
-  approvalMode: string | null
-  mcpServers: McpStatus[]
+/** The connector's own. `describe` gives its schema. */
+type AccessConfig = { [field: string]: Json }
+
+/** Any field may be left out, and then the harness's own default holds. */
+type SessionConfig = {
+  /** From `Description.models`. */
+  model?: string
+  /** One of the model's `efforts`. */
+  effort?: string
+  /** From `Description.approvalModes`. */
+  approvalMode?: string
+  /** Added to the harness's own system prompt. */
+  systemPrompt?: string
+  mcpServers?: McpServer[]
+  /** Folders besides the working directory that the agent may write to. */
+  writableDirs?: string[]
+  /** What to do about single tools, by name, before the approval mode is asked. */
+  toolRules?: { [tool: string]: 'allow' | 'ask' | 'deny' }
+  /** Abilities to turn on or off. */
+  features?: { [F in Feature]?: boolean }
+  /** What only this harness has. `describe` gives its schema. */
+  own?: { [field: string]: Json }
 }
 
-type McpStatus = { name: string } & (
-  | { is: 'starting' }
-  | { is: 'connected' }
-  /** Somebody has to log in. `url` is where, if the server says. */
-  | { is: 'needs-login'; url: string | null }
-  | { is: 'failed'; error: string }
+type McpServer = { name: string } & (
+  | { is: 'stdio'; command: string; args: string[]; env: { [name: string]: string | SecretRef } }
+  | { is: 'http'; url: string; headers: { [name: string]: string | SecretRef } }
 )
+
+/** Where a secret is. A config never holds the secret itself. */
+type SecretRef = { env: string } | { file: string }
+
+/** Abilities that harnesses have in different forms, and that a client may not want. */
+type Feature =
+  /** Keeping notes for later sessions. Off unless it is asked for. */
+  | 'memory'
+  | 'subagents'
+  /** Shell commands. */
+  | 'commands'
+  /** Leaving work running after a turn. */
+  | 'background'
+  /** The harness's own web search and fetch. */
+  | 'web'
 ```
 
-## What the harness reads by itself
+**Nothing in a config is ignored.** A field the harness cannot honour, or a
+value it cannot use, is refused, at the start or at a change. A session MUST NOT
+start on another model, effort, or mode than its config says.
 
-The session gets its instructions from two places, and both are guaranteed:
+### Changing it
 
-1. the file `AGENTS.md` in the working directory, if there is one;
-2. `systemPrompt` in the session config.
+`PUT /config` takes a whole new config. The harness's process ends and another
+starts. The instance carries on, and so does the conversation where the
+harness can. It is refused while a turn is under way.
 
-Both are part of the session's system prompt, in that order unless the harness
-fixes another. A connector whose harness already reads `AGENTS.md` MUST NOT
-give it twice.
+### What else the harness reads
 
-A harness may read more: settings for the whole machine, instruction files in
-other folders, a login it saved earlier. Whether it does is **defined by the
-implementation, not guaranteed, and reserved for a later version of this
-spec.** A client MUST NOT count on it either way.
+`AGENTS.md` in the working directory is part of the session's system prompt,
+followed by `systemPrompt`. Anything else a harness reads by itself, such as
+settings for the whole machine, is defined by the implementation, not
+guaranteed, and reserved for a later version.
 
-## Several on one machine
+## Asking before there is a session
 
-Any number of instances may run on one machine, of the same connector or of
-different ones, in the same folder or in different ones. So an instance MUST
-NOT:
+Two commands print JSON and exit. Neither needs an instance.
 
-- use a fixed port, path, or process name;
-- look for other instances, or behave differently because there are some;
-- change a file its harness shares between sessions, except to record something
-  about this session that the harness needs in order to run it.
+- **`hc-x describe`** says what this connector and its harness have. With
+  `--access FILE` it also says which models there are, and lists only what that
+  account may use.
+- **`hc-x usage --access FILE`** says how much of the account's usage is left.
 
-This keeps instances apart. It does not keep their harnesses apart: see
-[open.md](open.md#harnesses-that-share-a-home-folder).
+```ts
+type Description = {
+  spec: string
+  connector: { name: string; version: string }
+  harness: Harness
+  /** The common fields missing from `session` are ones this harness does not have. */
+  config: { access: JsonSchema; session: JsonSchema }
+  /** Null without `--access`. */
+  models: Model[] | null
+  approvalModes: ApprovalMode[]
+  features: Feature[]
+  /** The harness's own tools (content.md). */
+  tools: Tool[]
+  /** The harness's own kinds of item (content.md). */
+  itemKinds: { name: string; description: string }[]
+  options: Options
+}
+
+type Model = {
+  id: string
+  label: string
+  /** In tokens. */
+  contextWindow: number | null
+  /** Weakest first. Empty if there is no choice. */
+  efforts: string[]
+}
+
+type ApprovalMode = {
+  /** The harness's own name for it. */
+  id: string
+  label: string
+  /** What it allows, and when it asks. */
+  description: string
+}
+
+type Usage = {
+  at: Time
+  /** Empty if the account has no limits. */
+  limits: {
+    /** `5 hours` */
+    label: string
+    /** From 0 to 1. */
+    used: number
+    resetsAt: Time | null
+  }[]
+}
+```
 
 ## Who may connect
 
-An instance does not yet check who a client is
-([open.md](open.md#proving-who-a-client-is)). Whoever reaches the address can
-read the conversation, send messages, and answer approvals. Until that is
-settled:
-
-- A unix socket MUST be created readable and writable by its user only.
-- An instance listens on exactly the address it was given, and never on a wider
-  one. With `tcp:`, whoever starts it has decided who can reach that address.
-  Loopback is not private: every user on the machine can reach it, and often
-  every container.
-- The instance MUST NOT tell its harness the address, through the environment,
-  an argument, or an inherited file descriptor.
+Whoever reaches the address can read everything and approve anything. Proving
+who a client is, and keeping the harness from reaching its own instance, are
+both [open](open.md). For now, a unix socket is private to its user, and the
+instance never tells its harness the address.

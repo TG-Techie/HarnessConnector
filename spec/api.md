@@ -1,142 +1,109 @@
-# The REST API
+# The API
 
-An instance serves HTTP/1.1 at the address it was given. Bodies are JSON. The
-event stream and the terminal are served at the same address.
+HTTP, with JSON bodies, at the address the instance was given. REST answers with
+full states. Events say what happens, as it happens.
 
-## Every route
-
-Required of every connector:
-
-| Route | Does | Answers with |
-|---|---|---|
-| `GET /instance` | | `Instance` |
-| `GET /session` | | `Session` |
-| `GET /state` | | `State` |
-| `GET /config` | | `Config` |
-| `PUT /config` | replaces the config ([config.md](config.md#changing-config-while-running)) | `Session` |
-| `GET /tools` | the tools this session has | `Tool[]` |
-| `GET /items` | the conversation ([content.md](content.md#reading-it)) | `Page<Item>` |
-| `GET /items/ID` | | `Item` |
-| `GET /blobs/ID` | a file or image an item refers to | its bytes, under its own content type |
-| `GET /messages` | every message sent through this API | `Page<Message>` |
-| `GET /messages/ID` | | `Message` |
-| `POST /messages` | sends one ([messages.md](messages.md)) | `Message` |
-| `GET /prompts` | the prompts standing now | `Prompt[]` |
-| `POST /prompts/ID/answer` | answers one ([prompts.md](prompts.md)) | `Resolution` |
-| `GET /background` | what is running or waiting behind the turn | `Background[]` |
-| `POST /interrupt` | stops the turn ([below](#stopping-a-turn)) | `State` |
-| `POST /end` | ends the session, and the instance | `State` |
-| `GET /events` | the event stream ([events.md](events.md)) | |
-
-Present with the capability that names them
-([capabilities.md](capabilities.md)):
-
-| Route | Capability |
+| | |
 |---|---|
-| `DELETE /messages/ID` | `withdraw` |
-| `POST /compact` | `compact` |
-| `POST /clear` | `clear` |
-| `PUT /approval-mode` | `approvalMode` |
-| `GET /threads`, and `POST /threads/ID/stop` with its `stop` | `threads` |
-| `POST /background/ID/stop` | `stopBackground` |
-| `GET /context` | `context` |
-| `GET /usage` | `usage` |
-| `GET /terminal`, `GET /terminal/stream` | `terminal` |
-| `POST /own/NAME` | `own` |
-
-## Answers
+| `GET /instance` | `Instance` |
+| `GET /session` | `Session` |
+| `GET /config` | `Config` |
+| `PUT /config` | takes a `Config`, answers `Session` once the harness is up again |
+| `GET /tools` | `Tool[]` |
+| `GET /items` | `Item[]`, the newest `?limit=`, oldest first. `?before=ID` gives the ones before that item |
+| `POST /messages` | takes a `NewMessage`, answers `Message` once it is queued, taken, or unconfirmed |
+| `GET /messages/ID` | `Message` |
+| `GET /prompts` | `Prompt[]`, those standing now |
+| `POST /prompts/ID/answer` | takes an `Answer`, answers once the harness has it |
+| `POST /interrupt` | stops the turn, and answers once it has stopped. Queued messages stay queued |
+| `POST /end` | ends the session and the instance |
+| `GET /events` | the events |
 
 ```ts
-/**
- * Every answer but a blob's and a failure's. `position` is a place in the
- * event stream: `value` has in it everything up to that event, and nothing
- * after it. `GET /events?after=<position>` carries on from exactly there.
- */
-type Answer<T> = { position: number; value: T }
+type Config = { access: AccessConfig; session: SessionConfig }
+```
 
-/** Part of a list, in order. */
-type Page<T> = {
-  values: T[]
-  /** Pass as `before` to get the page before this one. Null: there is none. */
-  before: string | null
+Writes into a session happen one at a time, so two clients never mix their
+words.
+
+## Events
+
+`GET /events` sends server-sent events, each with an `Event` as its data.
+
+```ts
+type Event = { at: Time } & (
+  | { is: 'session'; session: Session }
+  | { is: 'config'; config: Config }
+  | { is: 'tools'; tools: Tool[] }
+  /** New, or changed. */
+  | { is: 'item'; item: Item }
+  | { is: 'message'; message: Message }
+  | { is: 'subagent'; subagent: Subagent }
+  /** It started, or ended. */
+  | { is: 'turn'; turn: Turn }
+  | { is: 'prompt'; prompt: Prompt }
+  /** A prompt no longer stands. */
+  | { is: 'prompt-gone'; prompt: string; how: 'answered' | 'answered-in-harness' | 'withdrawn' }
+  /** The connector met something it does not know. */
+  | { is: 'unrecognized'; raw: Json }
+)
+```
+
+They come in the order things happened, and each carries the whole of what it is
+about. To join late, connect to the events
+first, read what you need from REST, and then apply the events.
+
+## What is optional
+
+Most harnesses have these, and some do not. Where one is present, it means
+exactly this.
+
+```ts
+type Options = {
+  /** Which `when` a message can have. */
+  delivery: NewMessage['when'][]
+  /** Messages can carry files. */
+  files?: true
+  /** `POST /compact`. `guidance`: it can take `{"guidance": string}`, what to keep. */
+  compact?: { guidance: boolean }
+  /** `POST /clear`: the session goes on in a new, empty conversation. */
+  clear?: true
+  /** `PUT /approval-mode`, with `{"mode": string}`: changes it without a restart. */
+  approvalMode?: true
+  /** `POST /mcp-servers/NAME/reconnect` */
+  mcpReconnect?: true
+  /** `GET /subagents`, and their items. */
+  subagents?: true
+  /** `GET /terminal`: the harness's own terminal. */
+  terminal?: true
+  /** `POST /own/NAME`: what only this harness can do. */
+  own?: { name: string; description: string; input: JsonSchema }[]
 }
 ```
 
-A list that can grow takes `?limit=` and `?before=`. Without `before`, it
-answers with the newest, so the first request gets the end of a long
-conversation. Within a page, the oldest is first.
+`compact` and `clear` are refused while a turn is under way.
 
-## Doing something
-
-1. **Writes happen one at a time,** in the order they arrive. Each is finished
-   before the next begins, so two clients never mix their words.
-2. **Each write is decided on the harness as it is at that moment,** not on
-   the last state that was reported.
-3. **An answer comes when the thing is done,** or when the harness has taken
-   it on, as each route says. It is never sent merely because the request was
-   read.
-
-## Stopping a turn
-
-`POST /interrupt` ends the turn that is under way, and withdraws any prompt it
-was waiting on. With no turn under way, it changes nothing.
-
-```ts
-/** The body of `POST /interrupt`. */
-type Interrupt = {
-  /**
-   * What becomes of messages that are queued.
-   * - `keep`: they stay queued, so the next one starts a turn at once.
-   * - `withdraw`: they are taken back, and the session goes idle. Needs the
-   *   `withdraw` capability.
-   */
-  queued: 'keep' | 'withdraw'
-}
-```
-
-It has no default. Some harnesses go on with what is queued after an
-interrupt, which surprises a person who pressed stop.
+`GET /terminal` is a WebSocket. Binary frames carry what the terminal shows, the
+whole screen first, and what is typed into it. It is the harness itself, under
+everything else here: what is typed there shows up as items and events like
+anything else.
 
 ## Errors
 
-The status code says whether anything happened:
-
-- **4xx, and 501:** nothing did. The request can be put right and sent again.
-- **Any other 5xx:** something may have. Read before trying again.
-
 ```ts
-type Failure = {
-  error: {
-    code: FailureCode
-    /** For a person to read: what was wrong, and with what. */
-    message: string
-    /** The harness's own words or codes, when there are any. */
-    detail?: Json
-  }
-}
-
-type FailureCode =
-  /** 400. The body, or a value in it, is not one this instance can use. */
-  | 'bad-input'
-  /** 404. No such item, message, prompt, or route. */
-  | 'not-found'
-  /** 409. The state does not allow it. `detail` is the `State`. */
-  | 'wrong-state'
-  /** 409. The prompt is no longer standing. Nothing was answered. */
-  | 'prompt-gone'
-  /** 409. A message with this id was sent before, and it was different. */
-  | 'id-reused'
-  /** 410. Events from that position are no longer kept (events.md). */
-  | 'position-gone'
-  /** 501. This instance does not have the capability. */
-  | 'not-supported'
-  /** 500. The harness refused, or failed, part of the way. */
-  | 'harness-failed'
-  /** 503. The instance could not read its harness, so it could not decide. */
-  | 'unreadable'
-  /** 504. It was handed to the harness, and nothing shows what became of it. */
-  | 'unconfirmed'
+type Failure = { error: { code: string; message: string; detail?: Json } }
 ```
 
-An instance that cannot read something says `unreadable`. It MUST NOT answer
-with an empty list or an old value in its place.
+| Status | `code` | |
+|---|---|---|
+| 400 | `bad-input` | something in the request cannot be used |
+| 404 | `not-found` | |
+| 409 | `turn-under-way` | it has to wait for the turn, or interrupt it |
+| 409 | `prompt-gone` | that prompt no longer stands |
+| 409 | `id-reused` | a different message had this id |
+| 501 | `not-supported` | this instance does not have that option |
+| 502 | `harness-failed` | the harness refused, or failed |
+| 503 | `unreadable` | the harness could not be read, so nothing was decided |
+
+With 502, something may have happened. With the others, nothing did. `detail` is
+whatever the harness said, whole.

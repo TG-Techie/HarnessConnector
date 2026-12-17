@@ -1,84 +1,95 @@
 # The harness connector spec
 
-Draft 4, version 0.4.0. Everything here is a proposal until it is agreed.
+Draft 5, version 0.5.0. A proposal until it is agreed.
 
-A **harness connector** wraps one session of an agent harness, such as Codex
-or Claude Code, and serves it in terms that are the same for every harness.
+## The problem
 
-## Reading order
+**An agent can only be worked with on its harness's terms.** Sending it a
+message, knowing whether it was read, getting the reply, answering what it
+asks, stopping it, telling whether it is busy, done, or stuck: every harness has
+its own way for each. Often that way was made for one person at a terminal, and
+a program has to imitate that person.
 
-| Document | Answers |
+So whatever is built around agents gets built around one harness. Its settings
+files become the system's config, its quirks become the system's states, and
+its transcript becomes the record. To use another harness, because an account
+has run out, or a provider is cheaper, or another harness does the job better,
+all of that is built again, and the agent can't come along.
+
+What is missing is the agent session as a thing in itself: something that any
+person, program, or other agent can talk to and follow in the same way,
+whichever harness is running it.
+
+## The answer
+
+A **harness connector** is a harness with that as its outside. You start it
+where you would have started the harness, and work with the agent through it.
+One running **instance** wraps one **session** of the harness, and what you meet
+is the canonical session that this spec describes.
+
+- **You can do with the agent what you could at its own terminal:** talk to it,
+  answer it, correct it, stop it. So can several at once, and so can a program.
+- **The harness stays as shipped.** Its connector makes it uniform. That
+  includes states the harness has no notion of, such as starting.
+- **What only one harness has is listed, not erased.** Its own tools, settings,
+  and abilities keep their names, beside the common ones.
+- **What the connector does not recognize is passed on whole.** Harnesses
+  change without notice. A connector that guesses turns a new dialog into
+  "idle", and nobody comes to look.
+- **An instance is complete by itself.** It does not know who started it, who
+  is connected, or whether there are others.
+
+The last gives the test for every line of this spec: does it make sense for one
+instance, started by hand from a terminal, with nothing else running?
+
+What to run, where, for whom, and what to do when it ends are decided by
+whoever runs it. So are the machine, the container or VM, and the network.
+
+## The documents
+
+| | |
 |---|---|
-| [problem.md](problem.md) | What this is for, and the ideas the rest is built on |
-| [instance.md](instance.md) | Starting one, its life, its identity, and how it ends |
-| [config.md](config.md) | What an instance is given |
-| [discovery.md](discovery.md) | What can be known before there is a session |
-| [api.md](api.md) | The REST API, errors, and the rules every request follows |
-| [events.md](events.md) | The event stream, and how to follow it without a gap |
-| [state.md](state.md) | What the session is doing, and why it stopped |
-| [messages.md](messages.md) | Sending a message, and knowing it arrived |
-| [prompts.md](prompts.md) | What the harness asks, and how it is answered |
-| [content.md](content.md) | The conversation: items, tools, subagents |
-| [capabilities.md](capabilities.md) | What is optional, and what each option means when present |
+| [instance.md](instance.md) | Starting one, its identity, its config, and asking what it can do |
+| [working-with-it.md](working-with-it.md) | Sending the agent messages, getting replies, answering what it asks, stopping it |
+| [session.md](session.md) | How it stands: busy, done, or stuck, and on what |
+| [content.md](content.md) | The conversation: what was said and done, and by whom |
+| [api.md](api.md) | The REST API, the events, and what is optional |
 | [open.md](open.md) | What is not settled |
 
-Worked examples, in [examples/](examples/):
-
-| Example | Shows |
-|---|---|
-| [by-hand.md](examples/by-hand.md) | One session from a terminal, start to end, with `curl` |
-| [message-mid-turn.md](examples/message-mid-turn.md) | A message sent to a busy agent, followed until it is read |
-| [halts.md](examples/halts.md) | Four ways a session stops, and what a client does about each |
-| [config-change.md](examples/config-change.md) | Changing the model in the middle of a session |
-| [harnesses.md](examples/harnesses.md) | Four harnesses held against this spec, and where each one strains it |
-| [many.md](examples/many.md) | Several instances, in VMs, under one agent identity |
+Worked examples: [a session by hand](examples/by-hand.md), [two agents on two
+harnesses](examples/two-agents.md), [a busy agent and a stuck
+one](examples/busy-and-stuck.md), and [four harnesses held against this
+spec](examples/harnesses.md).
 
 ## Terms
 
 | Term | Means |
 |---|---|
-| **Harness** | The agent program being wrapped, unmodified |
-| **Session** | One run of the harness, from its start to its end. The thing being wrapped |
-| **Harness connector** | A program that wraps one kind of harness. Named `hc-` and the harness, as in `hc-codex` |
+| **Harness** | The agent program being wrapped, as shipped |
+| **Session** | One run of the harness, from its start to its end |
+| **Harness connector** | A program that wraps one kind of harness, named `hc-` and the harness: `hc-codex` |
 | **Instance** | One running process of a harness connector, wrapping one session |
-| **Client** | Anything connected to an instance: a person with `curl`, a script, an editor |
-| **Conversation** | What the model is working from. A session has one at a time, and starts a new one when it is cleared |
+| **Client** | Anything connected to an instance |
 | **Turn** | One stretch of the agent's work, from what set it off until it stops |
-| **Item** | One thing in a conversation: a message, a tool call, a summary |
 | **Access config** | How the harness reaches a model: which provider, as which account |
 | **Session config** | What this one session is to be |
-| **Catalog** | What an account may use: models, efforts, modes |
-
-Harnesses use some of these words for other things. Here they mean only this.
 
 ## Conventions
 
 - MUST, MUST NOT, SHOULD, and MAY are as in RFC 2119.
-- Types are TypeScript, as a notation. A connector may be written in anything.
-  Each type is defined in one document, and its doc comments are part of the
-  spec.
-- `?` on a field means it may be absent, and the comment says what its absence
-  means. A field that is present and unknown is `null`.
-- JSON is UTF-8, with camelCase names.
-- No harness or provider is named outside the examples. A rule that needs one
-  is a rule about that harness, and belongs in its connector.
+- Types are written in TypeScript. A connector may be written in anything. Each
+  type is defined once, and its doc comments are part of the spec.
+- `?` on a field means it may be absent. `null` means it is not known, or there
+  is none.
+- A client ignores a field it does not know. It shows an `is` it does not know
+  as unrecognized, and does not act on it.
 
 ```ts
-/** RFC 3339, in UTC, to the millisecond: `2026-01-31T09:30:00.000Z`. */
+/** RFC 3339, in UTC: `2026-01-31T09:30:00Z`. */
 type Time = string
 
 /** Any JSON value. */
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
-/** A JSON Schema, draft 2020-12. */
 type JsonSchema = { [key: string]: Json }
 ```
-
-## Versions
-
-The spec's version is semver. Within one major version, a connector may be
-newer than its client, so a client MUST:
-
-- ignore a field it does not know;
-- treat an `is` it does not know the way the type's own catch-all is treated,
-  such as `unknown` for a state and `other` for an item.
