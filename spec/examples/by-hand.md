@@ -68,7 +68,7 @@ curl -N --unix-socket ~/try-1.sock http://hc/events
 In a third:
 
 ```sh
-curl --unix-socket ~/try-1.sock http://hc/messages -d '{
+curl --unix-socket ~/try-1.sock http://hc/messages --json '{
   "id": "m1",
   "from": { "is": "user" },
   "parts": [{ "is": "text", "text": "Why does the date test fail? Fix it." }],
@@ -104,7 +104,7 @@ data: {"at":"2026-01-31T09:32:40Z","is":"prompt","prompt":{"id":"p1","at":"2026-
 ```
 
 ```sh
-curl --unix-socket ~/try-1.sock http://hc/prompts/p1/answer -d '{ "option": "2" }'
+curl --unix-socket ~/try-1.sock http://hc/prompts/p1/answer --json '{ "option": "2" }'
 ```
 
 It goes on without the package, replies, and is done:
@@ -118,7 +118,7 @@ data: {"at":"2026-01-31T09:34:30Z","is":"turn","turn":{"id":"t1","startedAt":"20
 ## Talk on
 
 ```sh
-curl --unix-socket ~/try-1.sock http://hc/messages -d '{
+curl --unix-socket ~/try-1.sock http://hc/messages --json '{
   "id": "m2",
   "from": { "is": "user" },
   "parts": [{ "is": "text", "text": "Good. Add a test for a leap second too." }],

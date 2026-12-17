@@ -66,7 +66,7 @@ spec](examples/harnesses.md).
 | Term | Means |
 |---|---|
 | **Harness** | The agent program being wrapped, as shipped |
-| **Session** | One run of the harness, from its start to its end |
+| **Session** | The agent at work in one instance, from its start to its end. A clear or a config change does not end it |
 | **Harness connector** | A program that wraps one kind of harness, named `hc-` and the harness: `hc-codex` |
 | **Instance** | One running process of a harness connector, wrapping one session |
 | **Client** | Anything connected to an instance |
