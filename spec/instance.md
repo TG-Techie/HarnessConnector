@@ -148,6 +148,9 @@ Two commands print JSON and exit. Neither needs an instance.
   account may use.
 - **`hc-x usage --access FILE`** says how much of the account's usage is left.
 
+One that cannot answer exits with code 1 and the reason on stderr. Some
+harnesses, for one, only learn their usage during a session.
+
 ```ts
 type Description = {
   spec: string

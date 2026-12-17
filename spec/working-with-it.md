@@ -58,19 +58,22 @@ type Delivery = { at: Time } & (
   | { is: 'taken'; turn: string }
   /** It never will be, as after a clear or at the end. */
   | { is: 'dropped' }
-  /** It was handed over, and the harness shows neither. It is not sent again. */
+  /** It was handed over, and after 30 seconds the harness shows neither. It is not sent again. A later sign still makes it `taken`. */
   | { is: 'unconfirmed' }
 )
 ```
 
 - `taken` is decided by what the harness shows. Having written the message to
   it is not enough.
-- With nothing under way, a message starts a turn, whatever its `when`.
+- With nothing under way, a message starts a turn, whatever its `when`. That is
+  also how to try again after an error.
 - A message sent while the harness is starting or restarting is queued. One
   sent while a prompt stands waits for the prompt, unless it interrupts.
 - Harnesses differ in which `when` they can do. `Options.delivery` lists them.
 - Text reaches the model as it was written. If a harness would read some text
   as a command, its connector prevents that, or refuses the message.
+- The model is told who is speaking, unless it is a user with no name. Where
+  the harness has no way to say it, the connector puts a line before the text.
 
 ## Getting the reply
 
@@ -86,7 +89,8 @@ about. It has no reply of its own.
 
 `POST /interrupt` stops the turn, and answers once it has stopped. The turn ends
 as `interrupted`, a standing prompt is withdrawn, and what was done stays done.
-Work in the background goes on.
+Work in the background goes on, and messages still queued are taken next, as
+after any turn. A message that interrupts is taken before them.
 
 ## Answering what it asks
 
@@ -103,7 +107,7 @@ type Prompt = {
 } & (
   /** May this happen? */
   | { is: 'approval'; title: string; act: Act; options: Option[] }
-  /** Which, or what? */
+  /** Which, or what? The agent's own questions, and any other dialog of the harness that can be read. */
   | { is: 'question'; questions: Question[] }
   /** The harness is waiting, and the connector cannot read on what. `raw` is what it sees. */
   | { is: 'unrecognized'; raw: Json }
@@ -140,7 +144,7 @@ type Answer =
   nothing. So of two answers, the first counts.
 - **An instance never answers by its own judgment.** What the config already
   settles is not asked. Everything else waits for a client.
-- **An unrecognized prompt has no answer.** A guess could approve something
+- **An unrecognized prompt takes no answer.** A guess could approve something
   nobody read. A client can deal with it in the terminal, where there is one,
   or interrupt.
 - How a connector reads a dialog and presses its keys is its own business. A

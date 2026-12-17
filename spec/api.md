@@ -10,18 +10,21 @@ full states. Events say what happens, as it happens.
 | `GET /config` | `Config` |
 | `PUT /config` | takes a `Config`, answers `Session` once the harness is up again |
 | `GET /tools` | `Tool[]` |
-| `GET /items` | `Item[]`, the newest `?limit=`, oldest first. `?before=ID` gives the ones before that item |
+| `GET /items` | `Item[]` of this conversation: the newest `?limit=`, 100 if not given, oldest first. `?before=ID` gives the ones before that item |
+| `GET /file?path=PATH` | the bytes of a file that an item names |
 | `POST /messages` | takes a `NewMessage`, answers `Message` once it is queued, taken, or unconfirmed |
 | `GET /messages/ID` | `Message` |
 | `GET /prompts` | `Prompt[]`, those standing now |
-| `POST /prompts/ID/answer` | takes an `Answer`, answers once the harness has it |
-| `POST /interrupt` | stops the turn, and answers once it has stopped. Queued messages stay queued |
+| `POST /prompts/ID/answer` | takes an `Answer` |
+| `POST /interrupt` | stops the turn |
 | `POST /end` | ends the session and the instance |
 | `GET /events` | the events |
 
 ```ts
 type Config = { access: AccessConfig; session: SessionConfig }
 ```
+
+Where no answer is named, it is empty, and it comes once the thing is done.
 
 Writes into a session happen one at a time, so two clients never mix their
 words.
@@ -50,8 +53,9 @@ type Event = { at: Time } & (
 ```
 
 They come in the order things happened, and each carries the whole of what it is
-about. To join late, connect to the events
-first, read what you need from REST, and then apply the events.
+about. To join late, or again after a break, connect to the events first, read
+what you need from REST, and then apply the events. The stream ends with the
+instance.
 
 ## What is optional
 
@@ -101,7 +105,7 @@ type Failure = { error: { code: string; message: string; detail?: Json } }
 | 409 | `turn-under-way` | it has to wait for the turn, or interrupt it |
 | 409 | `prompt-gone` | that prompt no longer stands |
 | 409 | `id-reused` | a different message had this id |
-| 501 | `not-supported` | this instance does not have that option |
+| 501 | `not-supported` | this instance does not have that option, or that `when`, or the prompt takes no answer |
 | 502 | `harness-failed` | the harness refused, or failed |
 | 503 | `unreadable` | the harness could not be read, so nothing was decided |
 

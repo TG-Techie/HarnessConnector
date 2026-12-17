@@ -26,7 +26,8 @@ hc-demo describe --access access.json
         "effort": { "type": "string" },
         "approvalMode": { "type": "string" },
         "systemPrompt": { "type": "string" },
-        "mcpServers": { "type": "array" }
+        "mcpServers": { "type": "array" },
+        "features": { "type": "object" }
       }
     }
   },

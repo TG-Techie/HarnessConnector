@@ -8,8 +8,10 @@ may fall back to another model by itself.
 /** `GET /session` */
 type Session = {
   state: State
+  /** The one under way, or else the last one. Null before the first. */
+  turn: Turn | null
   conversation: {
-    /** The instance's own. New after a clear. */
+    /** The instance's own. New after a clear, and after a config change that the conversation could not survive. */
     id: string
     harnessId: string | null
   }
@@ -64,7 +66,7 @@ type Halt =
 - A harness that retries by itself is `working`. One that has given up is
   `halted`.
 - A turn that waits on a prompt is still under way. One that failed has ended,
-  and a message starts another.
+  the session is `halted`, and the next message starts a new turn.
 
 ### Turns
 
@@ -77,7 +79,17 @@ type Turn = {
   startedAt: Time
   startedBy: 'message' | 'schedule' | 'background' | 'harness'
   /** Null while it is under way. */
-  ended: { at: Time; how: 'done' | 'interrupted' | 'refused' | 'cut-off' | 'failed' } | null
+  ended: {
+    at: Time
+    how:
+      | 'done'
+      | 'interrupted'
+      /** The model declined to go on. */
+      | 'refused'
+      /** It ran into a limit on length or steps. */
+      | 'cut-off'
+      | 'failed'
+  } | null
 }
 
 /** Something that outlasts its turn, or will start one. It ends with the session. */

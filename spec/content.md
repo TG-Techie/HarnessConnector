@@ -43,10 +43,13 @@ type File = {
   name: string
   /** MIME type. */
   type: string
-  /** Where the harness can find it, or base64. */
+  /** Where it is on the instance's machine, or its bytes in base64. */
   at: { path: string } | { data: string }
 }
 ```
+
+A client may be on another machine. `GET /file?path=PATH` gives the bytes of a
+file that the conversation names, and of no other.
 
 **Who said it matters.** Harnesses record much as the "user" that no person
 said: another agent's words, a timer, a hook. A connector that cannot tell who
