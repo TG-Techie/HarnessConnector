@@ -84,6 +84,16 @@ spec](examples/harnesses.md).
 - A client ignores a field it does not know. It shows an `is` it does not know
   as unrecognized, and does not act on it.
 
+## How it changes
+
+The common form will never hold all that harnesses record, and it will grow.
+So nothing is lost to it: what the harness recorded stays with each item
+(content.md), and a later version can place what an earlier one could not.
+
+`Instance.spec` is a SemVer version. From 1.0, a minor version only adds:
+fields, values of `is`, endpoints, options. Anything else is a new major
+version. Before 1.0, any version may change anything.
+
 ```ts
 /** RFC 3339, in UTC: `2026-01-31T09:30:00Z`. */
 type Time = string

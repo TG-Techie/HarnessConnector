@@ -56,7 +56,9 @@ said: another agent's words, a timer, a hook. A connector that cannot tell who
 it was says `system`, and never `user`.
 
 `?raw=true` adds to each item, as `raw`, what the harness itself recorded for
-it. Nothing the harness wrote is lost to the common form.
+it. Every record the harness wrote is in the `raw` of some item, and one the
+connector cannot place is an `unrecognized` item. Nothing the harness wrote is
+lost to the common form.
 
 ## Tools
 
