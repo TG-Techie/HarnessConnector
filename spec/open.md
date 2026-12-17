@@ -17,7 +17,8 @@ Each entry says what is open, and what this draft does meanwhile.
    what form, and for what: a person reading it, the same harness taking it up
    again, another harness taking it up, or a record of what was done. *This
    draft: a running instance gives all of it, in the common form and the
-   harness's own.*
+   harness's own records, and says which version it is in. Files that it names by
+   path are not in it.*
 
 4. **What else a harness may read by itself,** such as settings for the machine
    or instructions in parent folders. *This draft: not guaranteed either way.*
@@ -50,3 +51,8 @@ Each entry says what is open, and what this draft does meanwhile.
 12. **The Agent Client Protocol.** It covers some of the same ground, between an
     agent and the one program that started it. Whether to borrow its shapes for
     items and tool calls is open. *This draft has its own.*
+
+13. **What the model was sent.** The conversation is what was said and done. What
+    reached the model is something else: the system prompt, the tools as they
+    were described to it, and what was trimmed. *This draft: it is in the
+    harness's own records, where the harness keeps it, and has no common form.*

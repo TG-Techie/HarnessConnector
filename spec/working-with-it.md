@@ -110,7 +110,7 @@ type Prompt = {
   /** Which, or what? The agent's own questions, and any other dialog of the harness that can be read. */
   | { is: 'question'; questions: Question[] }
   /** The harness is waiting, and the connector cannot read on what. `raw` is what it sees. */
-  | { is: 'unrecognized'; raw: Json }
+  | Unrecognized
 )
 
 type Option = {

@@ -10,7 +10,7 @@ full states. Events say what happens, as it happens.
 | `GET /config` | `Config` |
 | `PUT /config` | takes a `Config`, answers `Session` once the harness is up again |
 | `GET /tools` | `Tool[]` |
-| `GET /items` | `Item[]` of this conversation: the newest `?limit=`, 100 if not given, oldest first. `?before=ID` gives the ones before that item |
+| `GET /conversation` | `Conversation`, with its newest `?limit=` items, oldest first: a number, 100 if not given, or `all`. `?before=ID` gives the ones before that item. `?records=true` adds the harness's own records |
 | `GET /file?path=PATH` | the bytes of a file that an item names |
 | `POST /messages` | takes a `NewMessage`, answers `Message` once it is queued, taken, or unconfirmed |
 | `GET /messages/ID` | `Message` |
@@ -48,7 +48,7 @@ type Event = { at: Time } & (
   /** A prompt no longer stands. */
   | { is: 'prompt-gone'; prompt: string; how: 'answered' | 'answered-in-harness' | 'withdrawn' }
   /** The connector met something it does not know. */
-  | { is: 'unrecognized'; raw: Json }
+  | Unrecognized
 )
 ```
 

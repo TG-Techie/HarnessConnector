@@ -130,6 +130,16 @@ It is the same conversation, and the agent knows what "too" means. If it sets
 off in the wrong direction, `curl -X POST --unix-socket ~/try-1.sock
 http://hc/interrupt` stops it, and the next message corrects it.
 
+## Keep it
+
+```sh
+curl --unix-socket ~/try-1.sock 'http://hc/conversation?limit=all&records=true' > try-1.json
+```
+
+The file holds what was said and done, what the harness itself recorded, and
+which version of this spec it is written in. It can be read without the
+instance. Files that it names by path are not in it.
+
 ## End it
 
 ```sh

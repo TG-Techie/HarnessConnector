@@ -40,6 +40,10 @@ Where each one strains it:
   context. `harnessId` follows it, and the instance's id does not.
 - It can answer with another model after a refusal. `Session.model` changes, and
   the config does not.
+- From its session files, not its types: most records are bookkeeping, and make
+  no items. One reply is often spread over several records. Most of its thinking
+  has no text. A tool's result can hold parts that are neither text nor a file,
+  and those are `unrecognized`.
 
 **Pi**
 

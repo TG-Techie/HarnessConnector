@@ -37,7 +37,7 @@ async function ask(instance: string, from: From, text: string): Promise<string> 
     if (event.is === 'item' && event.item.turn === delivery.turn && event.item.subagent === null) {
       const item = event.item
       if (item.is === 'message' && item.from.is === 'agent') {
-        said.set(item.id, item.parts.map((part) => (part.is === 'text' ? part.text : part.file.name)).join(''))
+        said.set(item.id, item.parts.map((part) => (part.is === 'text' ? part.text : `[${part.is}]`)).join(''))
       }
     }
     if (event.is === 'turn' && event.turn.id === delivery.turn && event.turn.ended) {

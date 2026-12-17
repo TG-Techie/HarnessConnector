@@ -84,16 +84,6 @@ spec](examples/harnesses.md).
 - A client ignores a field it does not know. It shows an `is` it does not know
   as unrecognized, and does not act on it.
 
-## How it changes
-
-The common form will never hold all that harnesses record, and it will grow.
-So nothing is lost to it: what the harness recorded stays with each item
-(content.md), and a later version can place what an earlier one could not.
-
-`Instance.spec` is a SemVer version. From 1.0, a minor version only adds:
-fields, values of `is`, endpoints, options. Anything else is a new major
-version. Before 1.0, any version may change anything.
-
 ```ts
 /** RFC 3339, in UTC: `2026-01-31T09:30:00Z`. */
 type Time = string
@@ -103,3 +93,16 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
 type JsonSchema = { [key: string]: Json }
 ```
+
+## How it changes
+
+This spec cannot foresee all that harnesses will do. So it will change, and a
+conversation that somebody kept has to stay readable when it does.
+
+- An instance and a conversation each say which version of this spec they are
+  in, as `spec`. Versions follow SemVer. From 1.0, a minor version only adds:
+  fields, values of `is`, endpoints, options. Before 1.0, any version may
+  change anything.
+- A name that is dropped is never used again for something else.
+- A client that keeps a conversation, or passes it on, keeps what it does not
+  know in it.
